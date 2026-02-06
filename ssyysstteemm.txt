@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enhanced One Pass Assembler</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #0b1533 0%, #1a2347 100%);
+      color: #fff;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .header {
+      padding: 15px 20px;
+      text-align: center;
+      background: rgba(20, 40, 80, 0.6);
+      border-bottom: 2px solid #1d9bf0;
+    }
+    h1 {
+      color: #50d5ff;
+      font-size: 24px;
+      margin-bottom: 5px;
+    }
+    .subtitle {
+      color: #8b9dc3;
+      font-size: 13px;
+    }
+    .input-section {
+      padding: 15px 20px;
+      background: rgba(20, 40, 80, 0.4);
+      border-bottom: 1px solid #1d9bf0;
+    }
+    textarea {
+      width: 100%;
+      height: 120px;
+      border-radius: 6px;
+      border: 2px solid #1d9bf0;
+      padding: 10px;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      background: #142850;
+      color: #fff;
+      resize: none;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 8px 20px;
+      font-size: 14px;
+      background: linear-gradient(135deg, #1d9bf0 0%, #0f6bbf 100%);
+      border: none;
+      border-radius: 6px;
+      color: white;
+      cursor: pointer;
+      transition: all 0.3s;
+      font-weight: 600;
+    }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(29, 155, 240, 0.4);
+    }
+    button:disabled {
+      background: #2c4570;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .speed-control {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      color: #50d5ff;
+      font-size: 13px;
+    }
+    .speed-control input[type="range"] {
+      width: 100px;
+      cursor: pointer;
+    }
+    #errorDisplay {
+      display: none;
+      background: #7f1d1d;
+      border: 2px solid #dc2626;
+      border-radius: 6px;
+      padding: 10px;
+      margin-top: 10px;
+      color: #fca5a5;
+      font-size: 13px;
+    }
+    .main-content {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr;
+      grid-template-rows: auto 1fr 1fr;
+      gap: 10px;
+      padding: 10px 20px;
+      overflow: hidden;
+    }
+    .stats-bar {
+      grid-column: 1 / 4;
+      background: #142850;
+      border-radius: 8px;
+      padding: 12px 15px;
+      display: flex;
+      gap: 20px;
+      justify-content: center;
+      align-items: center;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+      flex-wrap: wrap;
+    }
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      min-width: 100px;
+    }
+    .stat-label {
+      font-size: 10px;
+      color: #8b9dc3;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .stat-value {
+      font-size: 18px;
+      font-weight: bold;
+      color: #50d5ff;
+    }
+    .panel {
+      background: #142850;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel h2 {
+      color: #50d5ff;
+      font-size: 16px;
+      border-bottom: 2px solid #1d9bf0;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+    .panel-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+    .panel-content::-webkit-scrollbar {
+      width: 8px;
+    }
+    .panel-content::-webkit-scrollbar-track {
+      background: #0d1b2a;
+      border-radius: 4px;
+    }
+    .panel-content::-webkit-scrollbar-thumb {
+      background: #1d9bf0;
+      border-radius: 4px;
+    }
+    .assembly-panel {
+      grid-row: 2 / 4;
+    }
+    .object-panel {
+      grid-row: 2 / 4;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    th, td {
+      padding: 6px 4px;
+      border-bottom: 1px solid #1e3a8a;
+      text-align: center;
+    }
+    th {
+      background: #223f7a;
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      font-size: 11px;
+    }
+    tr.executing {
+      background: #1d9bf0 !important;
+      animation: pulse 0.5s;
+    }
+    tr.resolved {
+      background: #0f6b3f;
+    }
+    tr.forward-ref {
+      background: #8b4513;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    .status {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .status.defined { background: #0f6b3f; }
+    .status.forward { background: #d97706; }
+    .status.resolved { background: #1d9bf0; }
+    .legend {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+      padding: 8px 20px;
+      background: rgba(20, 40, 80, 0.4);
+      border-top: 1px solid #1d9bf0;
+      flex-shrink: 0;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .legend-color {
+      width: 24px;
+      height: 16px;
+      border-radius: 3px;
+    }
+    .record {
+      background: #1e1b4b;
+      padding: 8px 10px;
+      margin: 6px 0;
+      border-radius: 4px;
+      border-left: 3px solid #1d9bf0;
+      font-size: 11px;
+      line-height: 1.5;
+      font-family: 'Courier New', monospace;
+    }
+    .record.h-record {
+      border-left-color: #10b981;
+    }
+    .record.t-record {
+      border-left-color: #f59e0b;
+    }
+    .record.e-record {
+      border-left-color: #ef4444;
+    }
+    .record-label {
+      display: inline-block;
+      width: 20px;
+      font-weight: bold;
+      color: #50d5ff;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.8);
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-content {
+      background: #142850;
+      border-radius: 12px;
+      padding: 25px;
+      max-width: 600px;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    }
+    .modal-content h2 {
+      color: #50d5ff;
+      margin-bottom: 15px;
+      border-bottom: 2px solid #1d9bf0;
+      padding-bottom: 10px;
+    }
+    .example-item {
+      background: #1e3a8a;
+      padding: 12px;
+      margin: 8px 0;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.3s;
+      border-left: 3px solid #1d9bf0;
+    }
+    .example-item:hover {
+      background: #223f7a;
+      transform: translateX(5px);
+    }
+    .example-title {
+      font-weight: bold;
+      color: #50d5ff;
+      margin-bottom: 5px;
+    }
+    .example-desc {
+      font-size: 12px;
+      color: #8b9dc3;
+    }
+    .close-modal {
+      float: right;
+      font-size: 28px;
+      font-weight: bold;
+      color: #8b9dc3;
+      cursor: pointer;
+      line-height: 20px;
+    }
+    .close-modal:hover {
+      color: #50d5ff;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🔧 Enhanced One Pass Assembler Simulator</h1>
+    <p class="subtitle">Real-time execution with syntax validation, auto-play, examples, and export functionality</p>
+  </div>
+
+  <div class="input-section">
+    <textarea id="assemblyInput" placeholder="Click 'Examples' to load sample code or write your own assembly code here..."></textarea>
+
+    <div class="controls">
+      <button id="startBtn">▶ Start</button>
+      <button id="stepBtn" disabled>⏭ Step</button>
+      <button id="autoBtn" disabled>🎬 Auto</button>
+      <button id="resetBtn">🔄 Reset</button>
+      <button id="examplesBtn">📚 Examples</button>
+      <button id="exportBtn" disabled>💾 Export</button>
+      <div class="speed-control" id="speedControl">
+        <span>Speed:</span>
+        <input type="range" id="speedSlider" min="100" max="2000" value="800" step="100">
+        <span id="speedLabel">0.8s</span>
+      </div>
+    </div>
+    <div id="errorDisplay"></div>
+  </div>
+
+  <div class="main-content">
+    <div class="stats-bar">
+      <div class="stat-item">
+        <div class="stat-label">Program Length</div>
+        <div class="stat-value" id="statLength">0h</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Instructions</div>
+        <div class="stat-value" id="statInstructions">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Symbols</div>
+        <div class="stat-value" id="statSymbols">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Forward Refs</div>
+        <div class="stat-value" id="statForwardRefs">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Text Records</div>
+        <div class="stat-value" id="statTextRecords">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Memory Used</div>
+        <div class="stat-value" id="statMemory">0 bytes</div>
+      </div>
+    </div>
+
+    <div class="panel assembly-panel">
+      <h2>📋 Assembly Process</h2>
+      <div class="panel-content" id="assemblyTable"></div>
+    </div>
+
+    <div class="panel">
+      <h2>✅ Symbol Table</h2>
+      <div class="panel-content" id="symbolTable"></div>
+    </div>
+
+    <div class="panel">
+      <h2>⏳ Forward References</h2>
+      <div class="panel-content" id="tempSymbolTable"></div>
+    </div>
+
+    <div class="panel object-panel">
+      <h2>💾 Object Program</h2>
+      <div class="panel-content" id="objectCode"></div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item">
+      <div class="legend-color" style="background: #1d9bf0;"></div>
+      <span>Executing</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background: #0f6b3f;"></div>
+      <span>Resolved</span>
+    </div>
+    <div class="legend-item">
+      <div class="legend-color" style="background: #8b4513;"></div>
+      <span>Forward Ref</span>
+    </div>
+  </div>
+
+  <div id="examplesModal" class="modal">
+    <div class="modal-content">
+      <span class="close-modal" id="closeModal">&times;</span>
+      <h2>📚 Assembly Code Examples</h2>
+      <div id="examplesList"></div>
+    </div>
+  </div>
+
+  <script>
+    // Opcode mapping
+    const opcodeMap = {
+      "ADD": "18", "SUB": "1C", "MUL": "20", "DIV": "24",
+      "COMP": "28", "J": "3C", "JEQ": "30", "JGT": "34",
+      "JLT": "38", "LDA": "00", "STA": "0C", "LDX": "04",
+      "STX": "10", "JSUB": "48", "RSUB": "4C"
+    };
+
+    // State variables
+    let lines = [];
+    let currentStep = 0;
+    let locctr = 0;
+    let symbolTable = {};
+    let tempSymbolTable = {};
+    let assemblyProcess = [];
+    let textRecords = [];
+    let programName = "";
+    let startAddress = 0;
+    let currentTextRecord = null;
+    let hRecordGenerated = false;
+    let programLength = 0;
+    let autoExecuteInterval = null;
+    let errors = [];
+
+    // Example programs
+    const examples = {
+      basic: {
+        title: "Basic Operations",
+        desc: "Simple arithmetic with forward references",
+        code: `COPY  START  1000
+      LDA    ALPHA
+      ADD    BETA
+      SUB    GAMMA
+      STA    RESULT
+      JEQ    LOOP
+LOOP  LDX    COUNT
+      ADD    BETA
+      STA    GAMMA
+      END    COPY
+ALPHA WORD   5
+BETA  WORD   10
+COUNT WORD   1
+RESULT RESW  1
+GAMMA RESW   1`
+      },
+      loop: {
+        title: "Loop & Array",
+        desc: "Array sum with loop control",
+        code: `PROG  START  2000
+      LDA    ZERO
+      STA    SUM
+LOOP  LDX    INDEX
+      LDA    ARRAY
+      ADD    SUM
+      STA    SUM
+      LDX    INDEX
+      ADD    ONE
+      STX    INDEX
+      COMP   LIMIT
+      JLT    LOOP
+      END    PROG
+ZERO  WORD   0
+ONE   WORD   1
+SUM   RESW   1
+INDEX WORD   0
+LIMIT WORD   10
+ARRAY RESW   10`
+      },
+      subroutine: {
+        title: "Subroutine",
+        desc: "JSUB and RSUB example",
+        code: `MAIN  START  3000
+      LDA    NUM1
+      JSUB   MULT
+      STA    RESULT
+      END    MAIN
+MULT  LDX    NUM2
+      MUL    NUM1
+      RSUB
+NUM1  WORD   5
+NUM2  WORD   3
+RESULT RESW  1`
+      },
+      byte: {
+        title: "Byte Constants",
+        desc: "Character and hex BYTE directives",
+        code: `DATA  START  4000
+      LDA    VALUE
+      STA    OUTPUT
+      END    DATA
+MSG   BYTE   C'HELLO'
+VALUE WORD   100
+HEX   BYTE   X'F1A2'
+OUTPUT RESW  1`
+      },
+      complex: {
+        title: "Complex Program",
+        desc: "Multiple forward refs and data types",
+        code: `SWAP  START  2000
+      LDA    ALPHA
+      STA    GAMMA
+      LDA    BETA
+      STA    ALPHA
+      LDA    GAMMA
+      STA    BETA
+ALPHA RESW   1
+BETA  RESW   1
+GAMMA RESW   1
+      END    SWAP`
+      }
+    };
+
+    // Syntax validation
+    function validateSyntax() {
+      errors = [];
+      const input = document.getElementById("assemblyInput").value.trim();
+      
+      if (!input) {
+        errors.push("Assembly code cannot be empty");
+        return false;
+      }
+
+      const lines = input.split("\n");
+      let hasStart = false;
+      let hasEnd = false;
+      let startLineNum = -1;
+
+      lines.forEach((line, idx) => {
+        line = line.trim();
+        if (!line || line.startsWith('.')) return;
+
+        const parts = line.split(/\s+/);
+        let mnemonic = parts.length === 3 ? parts[1] : (parts.length >= 1 ? parts[0] : "");
+
+        if (mnemonic === "START") {
+          hasStart = true;
+          startLineNum = idx;
+        }
+        if (mnemonic === "END") hasEnd = true;
+
+        const validMnemonics = [...Object.keys(opcodeMap), "START", "END", "WORD", "RESW", "RESB", "BYTE"];
+        if (!validMnemonics.includes(mnemonic) && mnemonic) {
+          errors.push(`Line ${idx + 1}: Unknown mnemonic '${mnemonic}'`);
+        }
+
+        // Check operand requirements
+        if (mnemonic === "START" && !parts[parts.length - 1]) {
+          errors.push(`Line ${idx + 1}: START requires a starting address`);
+        }
+        if ((mnemonic === "WORD" || mnemonic === "RESW" || mnemonic === "RESB") && parts.length < 2) {
+          errors.push(`Line ${idx + 1}: ${mnemonic} requires an operand`);
+        }
+      });
+
+      if (!hasStart) errors.push("Missing START directive");
+      if (!hasEnd) errors.push("Missing END directive");
+      if (hasStart && startLineNum !== 0) {
+        errors.push("START directive must be on the first line");
+      }
+
+      return errors.length === 0;
+    }
+
+    function showErrors() {
+      const errorDiv = document.getElementById("errorDisplay");
+      if (errors.length > 0) {
+        errorDiv.style.display = "block";
+        errorDiv.innerHTML = `<strong>⚠️ Validation Errors:</strong><br>${errors.map(e => `• ${e}`).join("<br>")}`;
+      } else {
+        errorDiv.style.display = "none";
+      }
+    }
+
+    // Statistics update
+    function updateStatistics() {
+      document.getElementById("statLength").textContent = programLength.toString(16).toUpperCase() + "h";
+      document.getElementById("statInstructions").textContent = assemblyProcess.filter(p => opcodeMap[p.mnemonic]).length;
+      document.getElementById("statSymbols").textContent = Object.keys(symbolTable).length;
+      document.getElementById("statForwardRefs").textContent = Object.keys(tempSymbolTable).length;
+      document.getElementById("statTextRecords").textContent = textRecords.filter(r => !r.isResolution).length;
+      
+      const memoryUsed = assemblyProcess.reduce((sum, entry) => {
+        if (entry.mnemonic === "RESW") return sum + 3 * parseInt(entry.operand || 0);
+        if (entry.mnemonic === "RESB") return sum + parseInt(entry.operand || 0);
+        if (entry.mnemonic === "WORD") return sum + 3;
+        if (opcodeMap[entry.mnemonic]) return sum + 3;
+        if (entry.mnemonic === "BYTE") {
+          if (entry.operand && entry.operand.startsWith("C'")) return sum + (entry.operand.length - 3);
+          if (entry.operand && entry.operand.startsWith("X'")) return sum + (entry.operand.length - 3) / 2;
+        }
+        return sum;
+      }, 0);
+      document.getElementById("statMemory").textContent = memoryUsed + " bytes";
+    }
+
+    // Export functionality
+    function exportData() {
+      let output = "=" .repeat(50) + "\n";
+      output += "  ONE PASS ASSEMBLER - EXECUTION REPORT\n";
+      output += "=".repeat(50) + "\n\n";
+
+      output += "SYMBOL TABLE\n";
+      output += "-".repeat(30) + "\n";
+      output += "Symbol".padEnd(15) + "Address (Hex)\n";
+      output += "-".repeat(30) + "\n";
+      Object.entries(symbolTable).forEach(([sym, addr]) => {
+        output += `${sym.padEnd(15)}${addr}\n`;
+      });
+
+      output += "\n\nOBJECT PROGRAM\n";
+      output += "-".repeat(50) + "\n";
+      const hRecord = generateHRecord();
+      if (hRecord) output += hRecord.content + "\n";
+      textRecords.forEach(rec => output += rec.content + "\n");
+      if (assemblyProcess.length > 0 && assemblyProcess[assemblyProcess.length - 1].status === "end") {
+        const eAddr = startAddress.toString(16).toUpperCase().padStart(6, '0');
+        output += `E^${eAddr}\n`;
+      }
+
+      output += "\n\nASSEMBLY LISTING\n";
+      output += "-".repeat(70) + "\n";
+      output += "LOC".padEnd(8) + "Label".padEnd(10) + "Mnemonic".padEnd(10) + "Operand".padEnd(12) + "Object Code\n";
+      output += "-".repeat(70) + "\n";
+      assemblyProcess.forEach(entry => {
+        output += `${entry.locctr.padEnd(8)}${(entry.label || "").padEnd(10)}${entry.mnemonic.padEnd(10)}${(entry.operand || "").padEnd(12)}${entry.objCode || ""}\n`;
+      });
+
+      output += "\n\nSTATISTICS\n";
+      output += "-".repeat(30) + "\n";
+      output += `Program Name: ${programName}\n`;
+      output += `Start Address: ${startAddress.toString(16).toUpperCase()}h\n`;
+      output += `Program Length: ${programLength.toString(16).toUpperCase()}h (${programLength} bytes)\n`;
+      output += `Total Instructions: ${assemblyProcess.filter(p => opcodeMap[p.mnemonic]).length}\n`;
+      output += `Total Symbols: ${Object.keys(symbolTable).length}\n`;
+      output += `Text Records: ${textRecords.filter(r => !r.isResolution).length}\n`;
+
+      const blob = new Blob([output], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${programName || 'program'}_assembler_output.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Parse line
+    function parseLine(line) {
+      line = line.trim();
+      if (!line || line.startsWith('.')) return null;
+      
+      const parts = line.split(/\s+/);
+      let label = "", mnemonic = "", operand = "";
+
+      if (parts.length === 3) [label, mnemonic, operand] = parts;
+      else if (parts.length === 2) [mnemonic, operand] = parts;
+      else if (parts.length === 1) mnemonic = parts[0];
+
+      return { label, mnemonic, operand };
+    }
+
+    // Generate H record
+    function generateHRecord() {
+      if (!hRecordGenerated && programName && startAddress !== null && programLength > 0) {
+        hRecordGenerated = true;
+        return {
+          type: 'h',
+          content: `H^${programName.padEnd(6, ' ')}^${startAddress.toString(16).toUpperCase().padStart(6, '0')}^${programLength.toString(16).toUpperCase().padStart(6, '0')}`
+        };
+      }
+      return null;
+    }
+
+    // Add to text record
+    function addToTextRecord(address, objCode) {
+      if (!objCode) return;
+      
+      const byteLength = objCode.length / 2;
+      const needNewRecord = !currentTextRecord || currentTextRecord.length + byteLength > 30;
+      
+      if (needNewRecord) {
+        if (currentTextRecord && currentTextRecord.data.length > 0) {
+          finalizeTextRecord();
+        }
+        currentTextRecord = {
+          startAddr: address,
+          data: objCode,
+          length: byteLength
+        };
+      } else {
+        currentTextRecord.data += "^" + objCode;
+        currentTextRecord.length += byteLength;
+      }
+    }
+
+    // Finalize text record
+    function finalizeTextRecord() {
+      if (!currentTextRecord || currentTextRecord.data.length === 0) return;
+
+      const lengthHex = currentTextRecord.length.toString(16).toUpperCase().padStart(2, "0");
+      const record = {
+        type: 't',
+        startAddr: currentTextRecord.startAddr,
+        length: currentTextRecord.length,
+        content: `T^${currentTextRecord.startAddr}^${lengthHex}^${currentTextRecord.data}`,
+        isResolution: false
+      };
+      
+      textRecords.push(record);
+      currentTextRecord = null;
+    }
+
+    // Update text records for resolved symbols
+    function updateTextRecords(symbol, address) {
+      assemblyProcess.forEach((entry) => {
+        if (entry.objCode && entry.objCode.includes("????") && entry.operand === symbol) {
+          entry.objCode = entry.objCode.replace("????", address);
+          entry.status = "resolved";
+          
+          const resolutionAddr = parseInt(entry.locctr, 16) + 1;
+          const resRecord = {
+            type: 't',
+            startAddr: resolutionAddr.toString(16).toUpperCase().padStart(6, '0'),
+            length: 2,
+            content: `T^${resolutionAddr.toString(16).toUpperCase().padStart(6, '0')}^02^${address}`,
+            isResolution: true
+          };
+          textRecords.push(resRecord);
+        }
+      });
+    }
+
+    // Process single line
+    function processLine(parsed) {
+      if (!parsed) return null;
+
+      const { label, mnemonic, operand } = parsed;
+      const currentLoc = locctr.toString(16).toUpperCase().padStart(4, "0");
+
+      if (mnemonic === "START") {
+        locctr = parseInt(operand, 16);
+        startAddress = locctr;
+        programName = label || "PROG";
+        if (label) symbolTable[label] = currentLoc;
+        return { locctr: operand, label, mnemonic, operand, objCode: "", status: "start" };
+      }
+
+      if (mnemonic === "END") {
+        if (currentTextRecord) {
+          finalizeTextRecord();
+        }
+        programLength = locctr - startAddress;
+        return { locctr: currentLoc, label, mnemonic, operand, objCode: "", status: "end" };
+      }
+
+      if (label) {
+        const wasForwardRef = tempSymbolTable[label] !== undefined;
+        symbolTable[label] = currentLoc;
+        
+        if (wasForwardRef) {
+          if (currentTextRecord && currentTextRecord.data.length > 0) {
+            finalizeTextRecord();
+          }
+          delete tempSymbolTable[label];
+          updateTextRecords(label, currentLoc);
+        }
+      }
+
+      let objCode = "";
+      let size = 0;
+      let status = "normal";
+
+      if (opcodeMap[mnemonic]) {
+        if (operand) {
+          if (symbolTable[operand]) {
+            objCode = opcodeMap[mnemonic] + symbolTable[operand];
+            status = "resolved";
+          } else {
+            objCode = opcodeMap[mnemonic] + "????";
+            status = "forward-ref";
+            
+            if (!tempSymbolTable[operand]) {
+              tempSymbolTable[operand] = [];
+            }
+            tempSymbolTable[operand].push(assemblyProcess.length);
+          }
+        } else {
+          objCode = opcodeMap[mnemonic] + "0000";
+        }
+        size = 3;
+        addToTextRecord(currentLoc, objCode);
+      } else if (mnemonic === "WORD") {
+        objCode = parseInt(operand).toString(16).toUpperCase().padStart(6, "0");
+        size = 3;
+        status = "defined";
+        addToTextRecord(currentLoc, objCode);
+      } else if (mnemonic === "RESW") {
+        objCode = "";
+        size = 3 * parseInt(operand);
+        status = "reserved";
+        if (currentTextRecord) {
+          finalizeTextRecord();
+        }
+      } else if (mnemonic === "RESB") {
+        objCode = "";
+        size = parseInt(operand);
+        status = "reserved";
+        if (currentTextRecord) {
+          finalizeTextRecord();
+        }
+      } else if (mnemonic === "BYTE") {
+        if (operand.startsWith("C'")) {
+          const chars = operand.substring(2, operand.length - 1);
+          objCode = "";
+          for (let i = 0; i < chars.length; i++) {
+            objCode += chars.charCodeAt(i).toString(16).toUpperCase().padStart(2, "0");
+          }
+          size = chars.length;
+        } else if (operand.startsWith("X'")) {
+          objCode = operand.substring(2, operand.length - 1);
+          size = objCode.length / 2;
+        }
+        status = "defined";
+        addToTextRecord(currentLoc, objCode);
+      }
+
+      locctr += size;
+      return { locctr: currentLoc, label, mnemonic, operand, objCode, status };
+    }
+
+    // Render all tables
+    function renderTables() {
+      // Assembly table with instruction format
+      let assemblyHTML = `
+        <table>
+          <tr>
+            <th>LOC</th>
+            <th>Label</th>
+            <th>Mnemonic</th>
+            <th>Operand</th>
+            <th>Object Code</th>
+            <th>Format</th>
+            <th>Status</th>
+          </tr>
+          ${assemblyProcess.map((r, idx) => {
+            let rowClass = idx === currentStep - 1 ? 'executing' : 
+                          (r.status === 'resolved' ? 'resolved' : 
+                          (r.status === 'forward-ref' ? 'forward-ref' : ''));
+            
+            let format = "";
+            if (opcodeMap[r.mnemonic]) {
+              const opcode = opcodeMap[r.mnemonic];
+              const addressing = r.objCode ? r.objCode.substring(2) : "????";
+              format = `${opcode}|${addressing}`;
+            } else if (r.mnemonic === "WORD" || r.mnemonic === "BYTE") {
+              format = "Data";
+            } else if (r.mnemonic === "RESW" || r.mnemonic === "RESB") {
+              format = "Reserve";
+            }
+            
+            return `<tr class="${rowClass}">
+              <td>${r.locctr}</td>
+              <td><strong>${r.label || ""}</strong></td>
+              <td>${r.mnemonic}</td>
+              <td>${r.operand || ""}</td>
+              <td><strong style="color: #fbbf24;">${r.objCode || ""}</strong></td>
+              <td style="font-size: 10px; color: #8b9dc3;">${format}</td>
+              <td>${r.status === 'forward-ref' ? '<span class="status forward">Fwd</span>' : 
+                    r.status === 'resolved' ? '<span class="status resolved">Res</span>' :
+                    r.status === 'defined' ? '<span class="status defined">Def</span>' : ''}</td>
+            </tr>`;
+          }).join("")}
+        </table>
+      `;
+      document.getElementById("assemblyTable").innerHTML = assemblyHTML;
+
+      // Symbol table with decimal addresses
+      let symbolHTML = `
+        <table>
+          <tr><th>Symbol</th><th>Hex</th><th>Dec</th></tr>
+          ${Object.entries(symbolTable).map(([s, a]) => 
+            `<tr>
+              <td><strong>${s}</strong></td>
+              <td>${a}</td>
+              <td style="color: #8b9dc3; font-size: 10px;">${parseInt(a, 16)}</td>
+            </tr>`
+          ).join("") || '<tr><td colspan="3" style="text-align:center; color:#8b9dc3; padding: 20px;">No symbols defined yet</td></tr>'}
+        </table>
+      `;
+      document.getElementById("symbolTable").innerHTML = symbolHTML;
+
+      // Temp symbol table (forward references)
+      let tempHTML = `
+        <table>
+          <tr><th>Symbol</th><th>Ref Lines</th></tr>
+          ${Object.entries(tempSymbolTable).map(([s, refs]) => 
+            `<tr>
+              <td><strong style="color: #f59e0b;">${s}</strong></td>
+              <td style="font-size: 10px;">${refs.map(i => assemblyProcess[i].locctr).join(", ")}</td>
+            </tr>`
+          ).join("") || '<tr><td colspan="2" style="text-align:center; color:#8b9dc3; padding: 20px;">No forward references</td></tr>'}
+        </table>
+      `;
+      document.getElementById("tempSymbolTable").innerHTML = tempHTML;
+
+      // Object code display
+      let objectHTML = '';
+      
+      if (assemblyProcess.length > 0) {
+        objectHTML += `<div class="record" style="border-left-color: #6366f1; background: #1e1b4b;">
+          <span style="font-weight: bold;">LOC     OBJECT CODE    INSTRUCTION</span>
+        </div>`;
+        objectHTML += `<div class="record" style="border: none; background: #0f172a; padding: 4px 10px;">
+          ${'='.repeat(50)}
+        </div>`;
+        
+        assemblyProcess.forEach(entry => {
+          if (entry.objCode && entry.status !== 'start' && entry.status !== 'end') {
+            const instruction = `${entry.mnemonic} ${entry.operand || ""}`.trim();
+            objectHTML += `<div class="record" style="border-left-color: #8b5cf6; background: #1e1b4b; font-size: 11px; padding: 6px 10px;">
+              <span style="display: inline-block; width: 50px;">${entry.locctr}</span>
+              <span style="margin-left: 10px; color: #fbbf24; display: inline-block; width: 90px; font-family: monospace;">${entry.objCode}</span>
+              <span style="margin-left: 10px; color: #8b9dc3;">${instruction}</span>
+            </div>`;
+          }
+        });
+        
+        objectHTML += `<div style="height: 12px;"></div>`;
+        objectHTML += `<div class="record" style="border-left-color: #10b981; background: #1e1b4b;">
+          <span style="font-weight: bold;">H-T-E RECORDS (Object Program Format)</span>
+        </div>`;
+        objectHTML += `<div class="record" style="border: none; background: #0f172a; padding: 4px 10px;">
+          ${'='.repeat(50)}
+        </div>`;
+      }
+      
+      const hRecord = generateHRecord();
+      if (hRecord) {
+        objectHTML += `<div class="record h-record">
+          <span class="record-label">H</span> ${hRecord.content}
+        </div>`;
+      }
+      
+      textRecords.forEach((record, idx) => {
+        const label = record.isResolution ? "M" : "T";
+        const style = record.isResolution ? "border-left-color: #a855f7;" : "";
+        objectHTML += `<div class="record t-record" style="${style}">
+          <span class="record-label">${label}</span> ${record.content}
+        </div>`;
+      });
+      
+      if (assemblyProcess.length > 0 && assemblyProcess[assemblyProcess.length - 1].status === "end") {
+        const eAddr = startAddress.toString(16).toUpperCase().padStart(6, '0');
+        objectHTML += `<div class="record e-record">
+          <span class="record-label">E</span> E^${eAddr}
+        </div>`;
+      }
+      
+      if (!objectHTML) {
+        objectHTML = '<div style="text-align: center; color: #8b9dc3; padding: 30px; font-size: 13px;">Object code will appear here after execution...</div>';
+      }
+      
+      document.getElementById("objectCode").innerHTML = objectHTML;
+      updateStatistics();
+    }
+
+    // Execute single step
+    function executeStep() {
+      if (currentStep >= lines.length) {
+        document.getElementById("stepBtn").disabled = true;
+        document.getElementById("autoBtn").disabled = true;
+        return;
+      }
+
+      const parsed = parseLine(lines[currentStep]);
+      const result = processLine(parsed);
+      
+      if (result) {
+        assemblyProcess.push(result);
+      }
+
+      currentStep++;
+      renderTables();
+
+      if (currentStep >= lines.length) {
+        document.getElementById("stepBtn").disabled = true;
+        document.getElementById("stepBtn").textContent = "✓ Complete";
+        if (autoExecuteInterval) {
+          clearInterval(autoExecuteInterval);
+          autoExecuteInterval = null;
+          document.getElementById("autoBtn").textContent = "✓ Done";
+          document.getElementById("autoBtn").disabled = true;
+          document.getElementById("speedControl").style.display = "none";
+        }
+      }
+    }
+
+    // Event Listeners
+    document.getElementById("startBtn").addEventListener("click", function() {
+      const input = document.getElementById("assemblyInput").value.trim();
+      if (!input) {
+        errors = ["Please enter assembly code or load an example"];
+        showErrors();
+        return;
+      }
+
+      if (!validateSyntax()) {
+        showErrors();
+        return;
+      }
+
+      errors = [];
+      showErrors();
+
+      lines = input.split("\n");
+      currentStep = 0;
+      locctr = 0;
+      symbolTable = {};
+      tempSymbolTable = {};
+      assemblyProcess = [];
+      textRecords = [];
+      currentTextRecord = null;
+      programName = "";
+      startAddress = 0;
+      programLength = 0;
+      hRecordGenerated = false;
+
+      document.getElementById("stepBtn").disabled = false;
+      document.getElementById("autoBtn").disabled = false;
+      document.getElementById("exportBtn").disabled = false;
+      document.getElementById("stepBtn").textContent = "⏭ Step";
+      document.getElementById("autoBtn").textContent = "🎬 Auto";
+      document.getElementById("startBtn").disabled = true;
+      
+      renderTables();
+    });
+
+    document.getElementById("stepBtn").addEventListener("click", executeStep);
+
+    document.getElementById("autoBtn").addEventListener("click", function() {
+      if (autoExecuteInterval) {
+        clearInterval(autoExecuteInterval);
+        autoExecuteInterval = null;
+        this.textContent = "🎬 Auto";
+        document.getElementById("stepBtn").disabled = false;
+        document.getElementById("speedControl").style.display = "none";
+      } else {
+        const speed = parseInt(document.getElementById("speedSlider").value);
+        this.textContent = "⏸ Pause";
+        document.getElementById("stepBtn").disabled = true;
+        document.getElementById("speedControl").style.display = "flex";
+        
+        autoExecuteInterval = setInterval(() => {
+          executeStep();
+        }, speed);
+      }
+    });
+
+    document.getElementById("speedSlider").addEventListener("input", function() {
+      const speed = parseInt(this.value);
+      document.getElementById("speedLabel").textContent = (speed / 1000).toFixed(1) + "s";
+      
+      if (autoExecuteInterval) {
+        clearInterval(autoExecuteInterval);
+        autoExecuteInterval = setInterval(() => {
+          executeStep();
+        }, speed);
+      }
+    });
+
+    document.getElementById("examplesBtn").addEventListener("click", function() {
+      const modal = document.getElementById("examplesModal");
+      const examplesList = document.getElementById("examplesList");
+      
+      examplesList.innerHTML = Object.entries(examples).map(([key, ex]) => `
+        <div class="example-item" data-example="${key}">
+          <div class="example-title">${ex.title}</div>
+          <div class="example-desc">${ex.desc}</div>
+        </div>
+      `).join("");
+      
+      modal.style.display = "flex";
+      
+      document.querySelectorAll(".example-item").forEach(item => {
+        item.addEventListener("click", function() {
+          const exampleKey = this.getAttribute("data-example");
+          document.getElementById("assemblyInput").value = examples[exampleKey].code;
+          modal.style.display = "none";
+        });
+      });
+    });
+
+    document.getElementById("closeModal").addEventListener("click", function() {
+      document.getElementById("examplesModal").style.display = "none";
+    });
+
+    window.addEventListener("click", function(event) {
+      const modal = document.getElementById("examplesModal");
+      if (event.target === modal) {
+        modal.style.display = "none";
+      }
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", exportData);
+
+    document.getElementById("resetBtn").addEventListener("click", function() {
+      if (autoExecuteInterval) {
+        clearInterval(autoExecuteInterval);
+        autoExecuteInterval = null;
+      }
+      
+      lines = [];
+      currentStep = 0;
+      locctr = 0;
+      symbolTable = {};
+      tempSymbolTable = {};
+      assemblyProcess = [];
+      textRecords = [];
+      currentTextRecord = null;
+      programName = "";
+      startAddress = 0;
+      programLength = 0;
+      hRecordGenerated = false;
+      errors = [];
+      
+      document.getElementById("assemblyTable").innerHTML = "";
+      document.getElementById("symbolTable").innerHTML = "";
+      document.getElementById("tempSymbolTable").innerHTML = "";
+      document.getElementById("objectCode").innerHTML = "";
+      document.getElementById("stepBtn").disabled = true;
+      document.getElementById("autoBtn").disabled = true;
+      document.getElementById("exportBtn").disabled = true;
+      document.getElementById("startBtn").disabled = false;
+      document.getElementById("autoBtn").textContent = "🎬 Auto";
+      document.getElementById("stepBtn").textContent = "⏭ Step";
+      document.getElementById("speedControl").style.display = "none";
+      document.getElementById("errorDisplay").style.display = "none";
+      updateStatistics();
+    });
+
+    // Initialize
+    updateStatistics();
+  </script>
+</body>
+</html>
